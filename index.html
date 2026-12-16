@@ -66,8 +66,6 @@
   .st th{background:#efede8;font-size:.92rem;white-space:nowrap}
   .st td.n{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
   .note{font-size:.9rem;color:var(--muted)}
-  .xls{margin-top:12px;font:inherit;font-size:1rem;font-weight:600;padding:10px 18px;min-height:46px;border-radius:10px;border:1px solid #0a7c5a;background:#0a7c5a;color:#fff;cursor:pointer}
-  .xls:hover{background:#086a4c}
   .pies{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
   .pie{margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
   .pie figcaption{margin-bottom:10px}
@@ -159,7 +157,6 @@
 <header>
   <h1>2026 年度百大電子書</h1>
   <p class="sub">博客來・讀墨・Kobo 三平台年度電子書榜單彙整｜資料擷取日期：2026/12/15</p>
-  <button class="xls" id="xls" type="button">⬇ 匯出 Excel</button>
 </header>
 
 <nav class="tabs"><div class="tabs-inner" role="tablist" id="tabs"></div></nav>
@@ -1490,58 +1487,6 @@ function renderStats(){
   });
 }
 
-/* ---------- 匯出 Excel（.xlsx，純前端產生，不需網路） ---------- */
-function xlsxBlob(sheets){
-  const enc = new TextEncoder();
-  const x = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");
-  const colName = i => { let s = ""; i++; while (i) { const m = (i-1) % 26; s = String.fromCharCode(65+m) + s; i = Math.floor((i-1)/26); } return s; };
-  const sheetXml = rows => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>` +
-    rows.map((r,ri) => `<row r="${ri+1}">` + r.map((v,ci) => typeof v === "number"
-      ? `<c r="${colName(ci)}${ri+1}"><v>${v}</v></c>`
-      : `<c r="${colName(ci)}${ri+1}" t="inlineStr"${ri===0?' s="1"':''}><is><t xml:space="preserve">${x(v)}</t></is></c>`).join("") + `</row>`).join("") +
-    `</sheetData></worksheet>`;
-  const files = [
-    ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
-    ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${x(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`],
-    ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
-    ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="12"/><name val="Microsoft JhengHei"/></font><font><b/><sz val="12"/><name val="Microsoft JhengHei"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`],
-    ...sheets.map((s,i) => [`xl/worksheets/sheet${i+1}.xml`, sheetXml(s.rows)])
-  ].map(([n,c]) => [enc.encode(n), enc.encode(c)]);
-  // 無壓縮 ZIP
-  const crcT = new Uint32Array(256).map((_,n) => { let c = n; for (let k=0;k<8;k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-  const crc = b => { let c = 0xFFFFFFFF; for (const y of b) c = crcT[(c ^ y) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
-  const parts = [], central = []; let off = 0;
-  const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
-  for (const [name, data] of files) {
-    const c = crc(data), common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(name.length)];
-    const local = new Uint8Array([...u32(0x04034b50), ...common, ...u16(0)]);
-    parts.push(local, name, data);
-    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
-    off += local.length + name.length + data.length;
-  }
-  const cdSize = central.reduce((a,b) => a + b.length, 0);
-  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), ...u16(0)]);
-  return new Blob([...parts, ...central, end], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-}
-function exportExcel(){
-  const H = ["名次","書名","作者","譯者","出版社","書籍分類1（本站分類）","書籍分類2（博客來分類）"];
-  const sheet = k => ({name: PLATFORMS[k].name, rows: [H, ...ROWS[k].map(r => [r.r, r.t, r.w, r.tr, r.pub, r.c1, r.c2 || (r.adult ? "限制級（需登入博客來查看）" : r.pend || k==="bk" || k==="bn" ? "尚未取得" : "博客來無販售")])]});
-  const K = ["bk","rm","kb"], d = {};
-  K.forEach(k => ROWS[k].forEach(r => { const t = topCat(r.c2) || "（無博客來分類）"; d[t] = d[t] || {bk:0,rm:0,kb:0}; d[t][k]++; }));
-  const stat = [["博客來大類","博客來","讀墨","Kobo","三平台合計"], ...Object.entries(d).sort((a,b)=>(b[1].bk+b[1].rm+b[1].kb)-(a[1].bk+a[1].rm+a[1].kb)).map(([c,v]) => [c, v.bk, v.rm, v.kb, v.bk+v.rm+v.kb])];
-  renderStats();
-  const RH = l => [["排名", l, "三平台合計", "不同書目", "博客來", "讀墨", "Kobo"]];
-  const rr = list => list.map((o,i) => [i+1, o.n, o.s, o.books.size, o.bk, o.rm, o.kb]);
-  const extra = [{name:"出版社排名", rows: RH("出版社").concat(rr(RANKS.pubRank))}];
-  if (RANKS.auRank.length) extra.push({name:"作者排名", rows: RH("作者").concat(rr(RANKS.auRank))});
-  extra.push({name:"譯者排名", rows: RH("譯者").concat(rr(RANKS.trRank))});
-  if (FOCUS && SALES.length) extra.push({name: FOCUS.short + "銷售排名", rows: [["名次","書名","博客來分類"], ...SALES.map(r => [r.r, r.t, r.c || (r.none ? "博客來無販售" : "尚未取得")])]});
-  const blob = xlsxBlob([...K.map(sheet), {name:"分類統計", rows: stat}, ...extra, sheet("bn")]);
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "2026年度百大電子書.xlsx";
-  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-}
-$("#xls").addEventListener("click", exportExcel);
 
 $("#fcat").innerHTML = `<option value="">全部博客來大類</option>` + ALLTOP.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `<option value="__none">博客來無販售</option>`;
 $("#q").addEventListener("input", render);
